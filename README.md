@@ -18,6 +18,10 @@
 
 <img src="docs/images/hero-preview.png" alt="Visa API Preview" width="700">
 
+<br>
+
+<img src="docs/images/response-example.png" alt="API Response Example" width="700">
+
 </div>
 
 ---
