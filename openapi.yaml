@@ -1,0 +1,1155 @@
+openapi: 3.0.3
+info:
+  title: Orizn Visa API
+  description: |
+    The most complete visa requirements API on the market.
+
+    **39,585 visa pairs** — 199 passports × 199 destinations, available in **15 languages**.
+
+    Data sourced from 136 official government portals, updated every 2 weeks with automated change detection.
+
+    ## Authentication
+    All authenticated endpoints require an API key passed via the `x-api-key` header.
+    Get your free key at [visa.orizn.app](https://visa.orizn.app).
+
+    ## Rate Limits
+    | Plan | Monthly Limit | Price |
+    |------|--------------|-------|
+    | Free | 3,000 req/month | $0 |
+    | Starter | 30,000 req/month | $49/mo |
+    | Pro | 250,000 req/month | $199/mo |
+    | Business | 1,000,000 req/month | $699/mo |
+    | Enterprise | Unlimited | Custom |
+
+    Rate limit headers are included in every authenticated response:
+    - `X-RateLimit-Limit` — your monthly quota
+    - `X-RateLimit-Remaining` — remaining requests this month
+    - `X-Plan` — your current plan
+
+    ## Supported Languages
+    `fr` `en` `es` `pt` `de` `it` `ja` `ko` `zh` `ru` `ar` `hi` `th` `vi` `tl`
+
+    Free plan supports English only. Starter+ unlocks all 15 languages.
+  version: "1.0.0"
+  contact:
+    name: Orizn API Support
+    email: api@orizn.app
+    url: https://visa.orizn.app
+  termsOfService: https://visa.orizn.app/visa-api/terms
+  license:
+    name: Proprietary
+    url: https://visa.orizn.app/visa-api/terms
+
+servers:
+  - url: https://visa.orizn.app
+    description: Production
+
+tags:
+  - name: Visa Lookup
+    description: Core visa requirement endpoints
+  - name: Bulk
+    description: Batch queries (Pro+ plans)
+  - name: Changes
+    description: Policy change tracking (Starter+ plans)
+  - name: Webhooks
+    description: Webhook management for change alerts (Business+ plans)
+  - name: Stats
+    description: Public database statistics
+  - name: Registration
+    description: API key management
+
+paths:
+  # ═══════════════════════════════════════════════════════════════════════════
+  # VISA CHECK (free, no auth)
+  # ═══════════════════════════════════════════════════════════════════════════
+  /api/v1/visa/check:
+    get:
+      operationId: visaCheck
+      summary: Quick visa check
+      description: |
+        Lightweight endpoint returning just the visa requirement type.
+        **No API key required** — ideal for demos and quick lookups.
+      tags: [Visa Lookup]
+      parameters:
+        - name: passport
+          in: query
+          required: true
+          description: Passport country ISO 3166-1 alpha-3 code
+          schema:
+            type: string
+            pattern: "^[A-Z]{3}$"
+            example: FRA
+        - name: destination
+          in: query
+          required: true
+          description: Destination country ISO 3166-1 alpha-3 code
+          schema:
+            type: string
+            pattern: "^[A-Z]{3}$"
+            example: JPN
+      responses:
+        "200":
+          description: Visa requirement found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisaCheckResponse"
+              example:
+                passport: FRA
+                destination: JPN
+                requirement: visa_free
+                visa_free_days: 90
+                visa_required: false
+                _hint: "For full details (documents, process, embassy, tips), use /api/v1/visa with an API key"
+        "400":
+          description: Invalid parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "Required: ?passport=FRA&destination=JPN (ISO3 codes)"
+        "404":
+          description: Pair not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # VISA FULL DETAILS (authenticated)
+  # ═══════════════════════════════════════════════════════════════════════════
+  /api/v1/visa:
+    get:
+      operationId: visaDetails
+      summary: Full visa details
+      description: |
+        Returns comprehensive visa information including documents required,
+        process steps, embassy info, travel tips, costs, processing time, and more.
+
+        **Plan restrictions:**
+        - **Free**: English only, no embassy info, no tips
+        - **Starter**: All languages, no embassy info
+        - **Pro+**: Full access including embassy data
+      tags: [Visa Lookup]
+      security:
+        - ApiKeyHeader: []
+      parameters:
+        - name: passport
+          in: query
+          required: true
+          description: Passport country ISO 3166-1 alpha-3 code
+          schema:
+            type: string
+            pattern: "^[A-Z]{3}$"
+            example: FRA
+        - name: destination
+          in: query
+          required: true
+          description: Destination country ISO 3166-1 alpha-3 code
+          schema:
+            type: string
+            pattern: "^[A-Z]{3}$"
+            example: JPN
+        - name: lang
+          in: query
+          required: false
+          description: Response language (ISO 639-1). Free plan supports `en` only.
+          schema:
+            type: string
+            enum: [fr, en, es, pt, de, it, ja, ko, zh, ru, ar, hi, th, vi, tl]
+            default: en
+      responses:
+        "200":
+          description: Full visa details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisaDetailsResponse"
+              example:
+                data:
+                  passport: FRA
+                  destination: JPN
+                  requirement: visa_free
+                  visa_free_days: 90
+                  visa_required: false
+                  description: "French citizens can enter Japan without a visa for a stay of up to 90 days."
+                  documents_required:
+                    - "Valid passport (6 months minimum)"
+                    - "Return or onward ticket"
+                    - "Proof of accommodation"
+                    - "Proof of sufficient funds"
+                  process:
+                    - "No prior formalities required"
+                    - "Present valid passport upon arrival"
+                    - "Entry stamp will be issued at border control"
+                  visa_types: []
+                  extension: null
+                  embassy: {}
+                  tips:
+                    - "Check passport validity before departure"
+                    - "Keep a copy of your passport"
+                  processing_time: null
+                  cost: null
+                  validity: null
+                  max_stay: "90 days"
+                  country_info:
+                    currency: "Yen (JPY)"
+                    language: "Japanese"
+                    timezone: "UTC+9"
+                    capital: "Tokyo"
+                  verified: true
+                  source: "official"
+                meta:
+                  lang: en
+                  api_version: "1.0"
+                  coverage: "199 passports x 199 destinations"
+                  languages: 15
+                  powered_by: "Orizn Visa API"
+        "400":
+          description: Invalid parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "Missing API key. Get one at https://visa.orizn.app"
+        "403":
+          description: Invalid API key or plan restriction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No visa data for this pair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Monthly rate limit exceeded
+          headers:
+            X-RateLimit-Limit:
+              schema:
+                type: string
+              description: Monthly quota
+            X-RateLimit-Remaining:
+              schema:
+                type: string
+              description: Remaining requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # BULK LOOKUP (Pro+ plans)
+  # ═══════════════════════════════════════════════════════════════════════════
+  /api/v1/visa/bulk:
+    get:
+      operationId: visaBulk
+      summary: Bulk visa lookup
+      description: |
+        Retrieve visa requirements for all destinations from a given passport,
+        or filter to specific destinations. **Counts as 1 API request.**
+
+        **Requires Pro plan or above.**
+      tags: [Bulk]
+      security:
+        - ApiKeyHeader: []
+      parameters:
+        - name: passport
+          in: query
+          required: true
+          description: Passport country ISO3 code
+          schema:
+            type: string
+            pattern: "^[A-Z]{3}$"
+            example: FRA
+        - name: destination
+          in: query
+          required: false
+          description: Comma-separated destination ISO3 codes to filter (optional). If omitted, returns all 199 destinations.
+          schema:
+            type: string
+            example: JPN,USA,DEU
+        - name: lang
+          in: query
+          required: false
+          description: Response language
+          schema:
+            type: string
+            enum: [fr, en, es, pt, de, it, ja, ko, zh, ru, ar, hi, th, vi, tl]
+            default: en
+      responses:
+        "200":
+          description: Bulk visa results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkResponse"
+              example:
+                passport: FRA
+                lang: en
+                total: 3
+                destinations:
+                  - destination: DEU
+                    requirement: visa_free
+                    visa_free_days: null
+                    description: "French citizens can enter Germany without a visa..."
+                  - destination: JPN
+                    requirement: visa_free
+                    visa_free_days: 90
+                    description: "French citizens can enter Japan without a visa for a stay of up to 90 days."
+                  - destination: USA
+                    requirement: eta
+                    visa_free_days: 90
+                    description: "French citizens must obtain an ESTA before traveling to the United States."
+        "400":
+          description: Invalid parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Plan does not include bulk access
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "Bulk endpoint requires Pro plan or above. Upgrade at https://visa.orizn.app/dashboard/billing"
+        "404":
+          description: No visa data for this passport
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # STATS (public, no auth)
+  # ═══════════════════════════════════════════════════════════════════════════
+  /api/v1/visa/stats:
+    get:
+      operationId: visaStats
+      summary: Database statistics
+      description: |
+        Public endpoint returning coverage statistics about the visa database.
+        **No API key required.**
+      tags: [Stats]
+      responses:
+        "200":
+          description: Database coverage statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsResponse"
+              example:
+                coverage:
+                  visa_details: 39585
+                  passports: 199
+                  destinations: 199
+                  passport_index_pairs: 39585
+                  translations: 554190
+                  languages: 15
+                supported_languages:
+                  - { code: fr, name: Francais }
+                  - { code: en, name: English }
+                  - { code: es, name: Espanol }
+                  - { code: pt, name: Portugues }
+                  - { code: de, name: Deutsch }
+                  - { code: it, name: Italiano }
+                  - { code: ja, name: Japanese }
+                  - { code: ko, name: Korean }
+                  - { code: zh, name: Chinese }
+                  - { code: ru, name: Russian }
+                  - { code: ar, name: Arabic }
+                  - { code: hi, name: Hindi }
+                  - { code: th, name: Thai }
+                  - { code: vi, name: Vietnamese }
+                  - { code: tl, name: Filipino }
+                requirement_distribution:
+                  visa_free: 15432
+                  visa_required: 14231
+                  e_visa: 5432
+                  visa_on_arrival: 3210
+                  eta: 980
+                  no_admission: 300
+                api_version: "1.0"
+                docs: "https://visa.orizn.app"
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # CHANGES (Starter+ plans)
+  # ═══════════════════════════════════════════════════════════════════════════
+  /api/v1/visa/changes:
+    get:
+      operationId: visaChanges
+      summary: Policy change history
+      description: |
+        Track visa policy changes over time. Filter by passport, destination,
+        date range, or change type.
+
+        **Requires Starter plan or above.**
+      tags: [Changes]
+      security:
+        - ApiKeyHeader: []
+      parameters:
+        - name: passport
+          in: query
+          required: false
+          description: Filter by passport ISO3 code
+          schema:
+            type: string
+            pattern: "^[A-Z]{3}$"
+        - name: destination
+          in: query
+          required: false
+          description: Filter by destination ISO3 code
+          schema:
+            type: string
+            pattern: "^[A-Z]{3}$"
+        - name: since
+          in: query
+          required: false
+          description: Only return changes detected after this date (YYYY-MM-DD)
+          schema:
+            type: string
+            format: date
+            example: "2026-01-01"
+        - name: type
+          in: query
+          required: false
+          description: Filter by change type
+          schema:
+            type: string
+            enum:
+              - requirement_changed
+              - days_changed
+              - new_policy
+              - suspended
+              - restored
+              - fee_changed
+              - process_changed
+        - name: limit
+          in: query
+          required: false
+          description: Number of results per page (max 200)
+          schema:
+            type: integer
+            default: 50
+            maximum: 200
+        - name: offset
+          in: query
+          required: false
+          description: Pagination offset
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Policy changes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesResponse"
+              example:
+                data:
+                  - id: 42
+                    passport_iso3: FRA
+                    destination_iso3: CHN
+                    change_type: requirement_changed
+                    old_requirement: visa_required
+                    new_requirement: visa_free
+                    old_days: null
+                    new_days: 15
+                    summary: "China now offers visa-free entry for French citizens for up to 15 days"
+                    source_url: "https://example.gov.cn"
+                    source_name: "China Immigration Bureau"
+                    effective_date: "2026-03-01"
+                    detected_at: "2026-02-15T10:30:00Z"
+                    verified: true
+                pagination:
+                  total: 156
+                  limit: 50
+                  offset: 0
+                  has_more: true
+                filters:
+                  passport: null
+                  destination: null
+                  since: null
+                  type: null
+                change_types:
+                  - requirement_changed
+                  - days_changed
+                  - new_policy
+                  - suspended
+                  - restored
+                  - fee_changed
+                  - process_changed
+        "401":
+          description: Missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Free plan — upgrade required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # WEBHOOKS (Business+ plans)
+  # ═══════════════════════════════════════════════════════════════════════════
+  /api/v1/visa/webhooks:
+    get:
+      operationId: listWebhooks
+      summary: List webhooks
+      description: |
+        List all webhooks configured for your account.
+
+        **Requires Business plan or above.**
+      tags: [Webhooks]
+      security:
+        - ApiKeyHeader: []
+      responses:
+        "200":
+          description: List of webhooks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookListResponse"
+        "401":
+          description: Missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Plan does not include webhooks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+    post:
+      operationId: createWebhook
+      summary: Create a webhook
+      description: |
+        Register a webhook URL to receive notifications when visa policies change.
+        Optionally filter by passport and/or destination countries.
+
+        A unique secret is returned on creation — store it securely, it won't be shown again.
+        Use it to verify webhook signatures.
+
+        **Requires Business plan or above.**
+      tags: [Webhooks]
+      security:
+        - ApiKeyHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWebhookRequest"
+            example:
+              url: "https://yourapp.com/webhooks/visa-changes"
+              passport_filter: ["FRA", "DEU"]
+              destination_filter: ["JPN", "USA"]
+      responses:
+        "201":
+          description: Webhook created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookCreatedResponse"
+        "400":
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Plan does not include webhooks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+    delete:
+      operationId: deleteWebhook
+      summary: Delete a webhook
+      description: |
+        Remove a webhook by its ID. You can only delete webhooks you own.
+
+        **Requires Business plan or above.**
+      tags: [Webhooks]
+      security:
+        - ApiKeyHeader: []
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: Webhook ID to delete
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Webhook deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted:
+                    type: boolean
+                    example: true
+                  id:
+                    type: integer
+                    example: 7
+        "400":
+          description: Missing ID parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Webhook not found or not owned by you
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # REGISTRATION
+  # ═══════════════════════════════════════════════════════════════════════════
+  /api/v1/visa/register:
+    post:
+      operationId: registerApiKey
+      summary: Get a free API key
+      description: |
+        Register with your name and email to receive a free API key instantly.
+        The key is returned in the response — save it securely.
+      tags: [Registration]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+            example:
+              name: "John Doe"
+              email: "john@example.com"
+      responses:
+        "200":
+          description: API key generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterResponse"
+              example:
+                api_key: "ov1_a1b2c3d4e5f6g7h8i9j0..."
+                plan: free
+                monthly_limit: 3000
+        "400":
+          description: Missing name or email
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+# ═════════════════════════════════════════════════════════════════════════════
+# COMPONENTS
+# ═════════════════════════════════════════════════════════════════════════════
+components:
+  securitySchemes:
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: Your Orizn Visa API key. Get one free at https://visa.orizn.app
+
+  schemas:
+    # ── Error ────────────────────────────────────────────────────────────────
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Human-readable error message
+        upgrade_url:
+          type: string
+          description: URL to upgrade your plan (when applicable)
+
+    # ── Visa Check ───────────────────────────────────────────────────────────
+    VisaCheckResponse:
+      type: object
+      properties:
+        passport:
+          type: string
+          description: Passport ISO3 code
+          example: FRA
+        destination:
+          type: string
+          description: Destination ISO3 code
+          example: JPN
+        requirement:
+          $ref: "#/components/schemas/VisaRequirement"
+        visa_free_days:
+          type: integer
+          nullable: true
+          description: Number of visa-free days allowed (null if not applicable)
+          example: 90
+        visa_required:
+          type: boolean
+          description: Whether a visa is required before travel
+          example: false
+        _hint:
+          type: string
+          description: Hint to use the full endpoint for more details
+
+    # ── Visa Requirement Enum ────────────────────────────────────────────────
+    VisaRequirement:
+      type: string
+      description: |
+        The visa requirement type:
+        - `visa_free` — No visa needed, entry with valid passport
+        - `visa_required` — Must obtain visa from embassy before departure
+        - `e_visa` — Must apply for electronic visa online before travel
+        - `visa_on_arrival` — Visa issued at the border/airport on arrival
+        - `eta` — Electronic Travel Authorization required
+        - `no_admission` — Entry prohibited
+        - `not_applicable` — Same country or territory
+      enum:
+        - visa_free
+        - visa_required
+        - e_visa
+        - visa_on_arrival
+        - eta
+        - no_admission
+        - not_applicable
+      example: visa_free
+
+    # ── Visa Full Details ────────────────────────────────────────────────────
+    VisaDetailsResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/VisaData"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    VisaData:
+      type: object
+      properties:
+        passport:
+          type: string
+          example: FRA
+        destination:
+          type: string
+          example: JPN
+        requirement:
+          $ref: "#/components/schemas/VisaRequirement"
+        visa_free_days:
+          type: integer
+          nullable: true
+          example: 90
+        visa_required:
+          type: boolean
+          example: false
+        description:
+          type: string
+          description: Detailed description of visa requirements (translated)
+        documents_required:
+          type: array
+          items:
+            type: string
+          description: List of required documents
+        process:
+          type: array
+          items:
+            type: string
+          description: Step-by-step process to follow
+        visa_types:
+          type: array
+          items:
+            type: object
+          description: Available visa types (empty on Free plan)
+        extension:
+          type: string
+          nullable: true
+          description: Visa extension information
+        embassy:
+          type: object
+          description: Embassy/consulate information (Pro+ plans only)
+        tips:
+          type: array
+          items:
+            type: string
+          description: Travel tips and recommendations
+        processing_time:
+          type: string
+          nullable: true
+          description: Expected processing time
+        cost:
+          type: string
+          nullable: true
+          description: Visa cost information
+        validity:
+          type: string
+          nullable: true
+          description: Visa validity period
+        max_stay:
+          type: string
+          nullable: true
+          description: Maximum authorized stay
+        country_info:
+          $ref: "#/components/schemas/CountryInfo"
+        verified:
+          type: boolean
+          description: Whether data is verified from official sources
+        source:
+          type: string
+          description: Data source identifier
+
+    CountryInfo:
+      type: object
+      properties:
+        currency:
+          type: string
+          example: "Yen (JPY)"
+        language:
+          type: string
+          example: "Japanese"
+        timezone:
+          type: string
+          example: "UTC+9"
+        capital:
+          type: string
+          example: "Tokyo"
+
+    Meta:
+      type: object
+      properties:
+        lang:
+          type: string
+          example: en
+        api_version:
+          type: string
+          example: "1.0"
+        coverage:
+          type: string
+          example: "199 passports x 199 destinations"
+        languages:
+          type: integer
+          example: 15
+        powered_by:
+          type: string
+          example: "Orizn Visa API"
+
+    # ── Bulk Response ────────────────────────────────────────────────────────
+    BulkResponse:
+      type: object
+      properties:
+        passport:
+          type: string
+          example: FRA
+        lang:
+          type: string
+          example: en
+        total:
+          type: integer
+          description: Number of destinations returned
+          example: 199
+        destinations:
+          type: array
+          items:
+            $ref: "#/components/schemas/BulkDestination"
+
+    BulkDestination:
+      type: object
+      properties:
+        destination:
+          type: string
+          example: JPN
+        requirement:
+          $ref: "#/components/schemas/VisaRequirement"
+        visa_free_days:
+          type: integer
+          nullable: true
+        description:
+          type: string
+
+    # ── Stats Response ───────────────────────────────────────────────────────
+    StatsResponse:
+      type: object
+      properties:
+        coverage:
+          type: object
+          properties:
+            visa_details:
+              type: integer
+              description: Total visa detail records
+            passports:
+              type: integer
+              description: Number of passport countries
+            destinations:
+              type: integer
+              description: Number of destination countries
+            passport_index_pairs:
+              type: integer
+              description: Total passport index pairs
+            translations:
+              type: integer
+              description: Total translation records
+            languages:
+              type: integer
+              description: Number of supported languages
+        supported_languages:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              name:
+                type: string
+        requirement_distribution:
+          type: object
+          additionalProperties:
+            type: integer
+          description: Count of each requirement type
+        api_version:
+          type: string
+        docs:
+          type: string
+
+    # ── Changes Response ─────────────────────────────────────────────────────
+    ChangesResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PolicyChange"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+        filters:
+          type: object
+          properties:
+            passport:
+              type: string
+              nullable: true
+            destination:
+              type: string
+              nullable: true
+            since:
+              type: string
+              nullable: true
+            type:
+              type: string
+              nullable: true
+        change_types:
+          type: array
+          items:
+            type: string
+
+    PolicyChange:
+      type: object
+      properties:
+        id:
+          type: integer
+        passport_iso3:
+          type: string
+        destination_iso3:
+          type: string
+        change_type:
+          type: string
+          enum:
+            - requirement_changed
+            - days_changed
+            - new_policy
+            - suspended
+            - restored
+            - fee_changed
+            - process_changed
+        old_requirement:
+          type: string
+          nullable: true
+        new_requirement:
+          type: string
+          nullable: true
+        old_days:
+          type: integer
+          nullable: true
+        new_days:
+          type: integer
+          nullable: true
+        summary:
+          type: string
+          description: Human-readable change summary
+        source_url:
+          type: string
+          nullable: true
+        source_name:
+          type: string
+          nullable: true
+        effective_date:
+          type: string
+          format: date
+          nullable: true
+        detected_at:
+          type: string
+          format: date-time
+        verified:
+          type: boolean
+
+    Pagination:
+      type: object
+      properties:
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+        has_more:
+          type: boolean
+
+    # ── Webhooks ─────────────────────────────────────────────────────────────
+    WebhookListResponse:
+      type: object
+      properties:
+        webhooks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Webhook"
+
+    Webhook:
+      type: object
+      properties:
+        id:
+          type: integer
+        url:
+          type: string
+          format: uri
+        passport_filter:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: ISO3 codes to filter by passport (null = all)
+        destination_filter:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: ISO3 codes to filter by destination (null = all)
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        last_triggered_at:
+          type: string
+          format: date-time
+          nullable: true
+        failures:
+          type: integer
+          description: Consecutive delivery failure count
+
+    CreateWebhookRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: The URL to receive webhook POST requests
+        passport_filter:
+          type: array
+          items:
+            type: string
+          description: Only notify for changes involving these passports (ISO3). Omit for all.
+        destination_filter:
+          type: array
+          items:
+            type: string
+          description: Only notify for changes involving these destinations (ISO3). Omit for all.
+
+    WebhookCreatedResponse:
+      type: object
+      properties:
+        webhook:
+          type: object
+          properties:
+            id:
+              type: integer
+            url:
+              type: string
+            passport_filter:
+              type: array
+              nullable: true
+              items:
+                type: string
+            destination_filter:
+              type: array
+              nullable: true
+              items:
+                type: string
+            active:
+              type: boolean
+            secret:
+              type: string
+              description: HMAC secret for verifying webhook signatures. Store securely — shown only once.
+            created_at:
+              type: string
+              format: date-time
+        message:
+          type: string
+
+    # ── Registration ─────────────────────────────────────────────────────────
+    RegisterRequest:
+      type: object
+      required: [name, email]
+      properties:
+        name:
+          type: string
+          description: Your name or company name
+        email:
+          type: string
+          format: email
+          description: Your email address
+
+    RegisterResponse:
+      type: object
+      properties:
+        api_key:
+          type: string
+          description: Your new API key — save it securely
+        plan:
+          type: string
+          example: free
+        monthly_limit:
+          type: integer
+          example: 3000
